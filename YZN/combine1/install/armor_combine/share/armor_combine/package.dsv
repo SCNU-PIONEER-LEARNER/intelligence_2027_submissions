@@ -1,0 +1,6 @@
+source;share/armor_combine/hook/cmake_prefix_path.dsv
+source;share/armor_combine/hook/cmake_prefix_path.sh
+source;share/armor_combine/local_setup.bash
+source;share/armor_combine/local_setup.dsv
+source;share/armor_combine/local_setup.sh
+source;share/armor_combine/local_setup.zsh

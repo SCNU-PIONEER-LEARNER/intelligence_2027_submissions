@@ -1,0 +1,6 @@
+source;share/topic_demo/hook/cmake_prefix_path.dsv
+source;share/topic_demo/hook/cmake_prefix_path.sh
+source;share/topic_demo/local_setup.bash
+source;share/topic_demo/local_setup.dsv
+source;share/topic_demo/local_setup.sh
+source;share/topic_demo/local_setup.zsh
