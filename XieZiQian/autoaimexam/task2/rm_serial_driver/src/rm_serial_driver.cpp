@@ -1,7 +1,7 @@
 // Copyright (c) 2022 ChenJun
 // Licensed under the Apache-2.0 License.
 #ifndef IS_SAME_AXIS__
-#define IS_SAME_AXIS__ true
+#define IS_SAME_AXIS__ 1
 #else
   #error "IS_SAME_AXIS__宏被占用"
 #endif
@@ -30,9 +30,6 @@
 namespace rm_serial_driver
 {
 
-// todo : 后续并入compile_settings，或者保留在此处
-
-
 RMSerialDriver::RMSerialDriver(const rclcpp::NodeOptions & options)
 : Node("rm_serial_driver", options),
   owned_ctx_{new IoContext(2)},
@@ -40,32 +37,20 @@ RMSerialDriver::RMSerialDriver(const rclcpp::NodeOptions & options)
 {
   RCLCPP_INFO(get_logger(), "Start RMSerialDriver!");
 
-  init_queue();//初始化处理队列
-  
   getParams();
 
   //for debug
   is_open_fire_control = this->declare_parameter("is_open_fire_control", true);
-  // TF broadcaster
-  timestamp_offset_ = this->declare_parameter("timestamp_offset", 0.0);
-  tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
+  // timestamp_offset 由 GimbalStateHandler 读取，这里只负责声明
+  this->declare_parameter("timestamp_offset", 0.0);
   // Create Publisher
-  task_pub_ = this->create_publisher<std_msgs::msg::String>("task_mode", 10);
   latency_pub_ = this->create_publisher<std_msgs::msg::Float64>("latency", 10);
-  bullet_speed_pub_ = this->create_publisher<std_msgs::msg::Float32>("bullet_speed", 10);
-  record_controller_pub_ = this->create_publisher<std_msgs::msg::String>("record_controller", 10);
   // marker_pub_ = this->create_publisher<visualization_msgs::msg::Marker>("/aiming_point", 10);
   aim_time_info_pub_ =
     this->create_publisher<auto_aim_interfaces::msg::TimeInfo>("time_info/aim", 10);
 
-  // Detect parameter client
-  detector_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this, "armor_detector");
-
-  //Tracker reset service client
-  reset_tracker_client_ = this->create_client<std_srvs::srv::Trigger>("tracker/reset");
-
-  //Target change service cilent
-  change_target_client_ = this->create_client<std_srvs::srv::Trigger>("tracker/change");
+  // 初始化处理队列：各 handler 自己创建并持有自己的 publisher / client
+  init_queue();
 
   try {
     serial_driver_->init_port(device_name_, *device_config_);
@@ -280,56 +265,6 @@ void RMSerialDriver::reopenPort()
       reopenPort();
     }
   }
-}
-
-void RMSerialDriver::setParam(const rclcpp::Parameter & param)
-{
-  // if (!detector_param_client_->service_is_ready()) {
-  //   if (this->if_calib) return;  // 如果正在标定，跳过报错。不需要改参数，calibrate.py自动处理
-  //   RCLCPP_WARN(get_logger(), "Service not ready, skipping parameter set");
-  //   return;
-  // }
-
-  if (
-    !set_param_future_.valid() ||
-    set_param_future_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    RCLCPP_INFO(get_logger(), "Setting detect_color to %ld...", param.as_int());
-    set_param_future_ = detector_param_client_->set_parameters(
-      {param}, [this, param](const ResultFuturePtr & results) {
-        for (const auto & result : results.get()) {
-          if (!result.successful) {
-            RCLCPP_ERROR(get_logger(), "Failed to set parameter: %s", result.reason.c_str());
-            return;
-          }
-        }
-        RCLCPP_INFO(get_logger(), "Successfully set detect_color to %ld!", param.as_int());
-        initial_set_param_ = true;
-      });
-  }
-}
-
-void RMSerialDriver::resetTracker()
-{
-  if (!reset_tracker_client_->service_is_ready()) {
-    RCLCPP_WARN(get_logger(), "Service not ready, skipping tracker reset");
-    return;
-  }
-
-  auto request = std::make_shared<std_srvs::srv::Trigger::Request>();
-  reset_tracker_client_->async_send_request(request);
-  RCLCPP_INFO(get_logger(), "Reset tracker!");
-}
-
-void RMSerialDriver::changeTarget()
-{
-  if (!change_target_client_->service_is_ready()) {
-    RCLCPP_WARN(get_logger(), "Service not ready, skipping target change");
-    return;
-  }
-
-  auto request = std::make_shared<std_srvs::srv::Trigger::Request>();
-  change_target_client_->async_send_request(request);
-  RCLCPP_INFO(get_logger(), "Change target!");
 }
 
 }  // namespace rm_serial_driver

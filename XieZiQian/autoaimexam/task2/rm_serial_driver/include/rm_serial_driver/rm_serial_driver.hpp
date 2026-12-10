@@ -44,14 +44,8 @@ private:
 
   void receiveData();
 
-  //声明receivedata.hpp的成员函数
+  // 初始化处理队列（定义在 receivedata.hpp）
   void init_queue();
-  void DetectColor(const ReceivePacket & packet);
-  void TrackerCommand(const ReceivePacket & packet);
-  void TaskMode(const ReceivePacket & packet);
-  void BulletSpeed(const ReceivePacket & packet);
-  void PlayState(const ReceivePacket & packet);
-  void GimbalState(const ReceivePacket & packet);
 
   void sendArmorData(const auto_aim_interfaces::msg::GimbalCmd::ConstSharedPtr msg);
 
@@ -61,12 +55,6 @@ private:
 
   void reopenPort();
 
-  void setParam(const rclcpp::Parameter & param);
-
-  void resetTracker();
-
-  void changeTarget();
-
   bool is_open_fire_control;
   // Serial port
   std::unique_ptr<IoContext> owned_ctx_;
@@ -74,25 +62,8 @@ private:
   std::unique_ptr<drivers::serial_driver::SerialPortConfig> device_config_;
   std::unique_ptr<drivers::serial_driver::SerialDriver> serial_driver_;
 
-  // Param client to set detect_colr
-  using ResultFuturePtr = std::shared_future<std::vector<rcl_interfaces::msg::SetParametersResult>>;
-  bool initial_set_param_ = false;
-  uint8_t previous_receive_color_ = 0;
-  rclcpp::AsyncParametersClient::SharedPtr detector_param_client_;
-  ResultFuturePtr set_param_future_;
-
-  // Service client to reset tracker
-  rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr reset_tracker_client_;
-
-  // Service client to change target
-  rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr change_target_client_;
-
   // Aimimg point receiving from serial port for visualization
   visualization_msgs::msg::Marker aiming_point_;
-
-  // Broadcast tf from odom to gimbal_link
-  double timestamp_offset_ = 0;
-  std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
 
   rclcpp::Subscription<auto_aim_interfaces::msg::GimbalCmd>::SharedPtr aim_sub_;
 
@@ -111,16 +82,8 @@ private:
 
   std::thread receive_thread_;
 
-  // Task message
-  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr task_pub_;
-
-  //bullet speed message
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr bullet_speed_pub_;
-
   // Time message
   rclcpp::Publisher<auto_aim_interfaces::msg::TimeInfo>::SharedPtr aim_time_info_pub_;
-
-  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr record_controller_pub_;
 
   bool if_calib = false; // 给标定节点用的，不用管
 };
