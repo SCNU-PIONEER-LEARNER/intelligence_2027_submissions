@@ -34,6 +34,8 @@ private:
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_;
 };
 
+REGISTER_HANDLER(PlayStateHandler)//auto register
+
 }
 
 #endif

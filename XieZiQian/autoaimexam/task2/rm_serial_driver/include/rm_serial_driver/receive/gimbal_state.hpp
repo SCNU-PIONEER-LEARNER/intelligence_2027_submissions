@@ -68,6 +68,8 @@ private:
   std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
 };
 
+REGISTER_HANDLER(GimbalStateHandler)//auto register
+
 }
 
 #endif

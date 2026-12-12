@@ -66,6 +66,8 @@ private:
   rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr change_target_client_;
 };
 
+REGISTER_HANDLER(TrackerCommandHandler)//auto register
+
 }
 
 #endif
