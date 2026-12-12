@@ -30,6 +30,8 @@ private:
   rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr pub_;
 };
 
+REGISTER_HANDLER(BulletSpeedHandler)//auto register
+
 }
 
 #endif
