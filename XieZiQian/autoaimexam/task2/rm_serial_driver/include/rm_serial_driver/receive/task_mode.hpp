@@ -45,8 +45,6 @@ private:
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_;
 };
 
-REGISTER_HANDLER(TaskModeHandler)//auto register
-
 }
 
 #endif

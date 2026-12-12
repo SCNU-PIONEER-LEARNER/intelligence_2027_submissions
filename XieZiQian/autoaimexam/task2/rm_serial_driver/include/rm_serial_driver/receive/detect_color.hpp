@@ -66,8 +66,6 @@ private:
   uint8_t previous_receive_color_ = 0;
 };
 
-REGISTER_HANDLER(DetectColorHandler)//auto register
-
 }
 
 #endif
