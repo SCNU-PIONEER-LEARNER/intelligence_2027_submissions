@@ -27,8 +27,6 @@ namespace rm_serial_driver
         std::vector<uint8_t> sendBuffData(const auto_aim_interfaces::msg::GimbalCmd::ConstSharedPtr msg)override;
         void onReceivePacket(const ControllerCommand & packet);
         void handleControllerTaskCmd(const ControllerCommand & packet);
-        void publishControllerAuxData(const ControllerCommand & packet);
-        void publishGimbalTf(const ControllerCommand & packet);
         void syncDetectColorRequest(uint8_t color);
         void setParam(const rclcpp::Parameter & param);
         void resetTracker();
@@ -36,14 +34,10 @@ namespace rm_serial_driver
         PacketCodec codec_;
         bool is_open_fire_control=true;
         bool if_calib = false;
-        double timestamp_offset_ = 0.0;
-        double yaw_to_pitch_distance_ = 0.0;
-        std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
+        std::unique_ptr<ControllerPublisher> publisher_;
+        std::unique_ptr<GimbalTfPublisher> tf_publisher_;
+        //剥离出来，单独在另一个文件里面去处理
         rclcpp::Publisher<std_msgs::msg::String>::SharedPtr task_pub_;
-        rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr bullet_speed_pub_;
-        rclcpp::Publisher<std_msgs::msg::String>::SharedPtr record_controller_pub_;
-        rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr is_play_pub_;
-        rclcpp::Publisher<auto_aim_interfaces::msg::TimeInfo>::SharedPtr aim_time_info_pub_;
         using ResultFuturePtr = std::shared_future<std::vector<rcl_interfaces::msg::SetParametersResult>>;
         rclcpp::AsyncParametersClient::SharedPtr armor_detector_param_client_;
         rclcpp::AsyncParametersClient::SharedPtr buff_detector_param_client_;

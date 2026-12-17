@@ -10,16 +10,10 @@ namespace rm_serial_driver{
 {
    // for debug
     is_open_fire_control = node->declare_parameter("is_open_fire_control", true);
-    // TF broadcaster
-    timestamp_offset_ = node->declare_parameter("timestamp_offset", 0.0);
-    yaw_to_pitch_distance_ = node->declare_parameter("yaw_to_pitch_distance", 0.0);
-    tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*node);
-    // Create Publisher
-    task_pub_ = node->create_publisher<std_msgs::msg::String>("task_mode", 10);
-    latency_pub_ = node->create_publisher<std_msgs::msg::Float64>("latency", 10);
-    bullet_speed_pub_ = node->create_publisher<std_msgs::msg::Float32>("bullet_speed", 10);
-    record_controller_pub_ = node->create_publisher<std_msgs::msg::String>("record_controller", 10);
-    is_play_pub_ = node->create_publisher<std_msgs::msg::Bool>("is_play", 10);
+    if_calib = node_->declare_parameter("if_calib", false);
+    publisher_ = std::make_unique<ControllerPublisher>(node_);
+    tf_publisher_ = std::make_unique<GimbalTfPublisher>(node_);
+    task_pub_ = node_->create_publisher<std_msgs::msg::String>("task_mode", 10);
     // Detect parameter clients
     armor_detector_param_client_ =
       std::make_shared<rclcpp::AsyncParametersClient>(node, "armor_detector");
@@ -34,22 +28,13 @@ namespace rm_serial_driver{
 }
     void InfantryProtocol::onReceivePacket(const ControllerCommand & cmd)
 {
-  const auto packet_detect_color = static_cast<uint8_t>(cmd.detect_color);
-              //先强制转化数据里的颜色，方便后续处理
-              //把里面的实现逻辑解耦出来
-              //同步颜色的逻辑函数 判断同步处理颜色的逻辑
-            if (
-              !has_desired_detect_color_.load() ||
-              packet_detect_color != desired_detect_color_.load())
-              {
-                syncDetectColorRequest(packet_detect_color); //同步并检测是否同步成功
-              }
+            syncDetectColorRequest(static_cast<uint8_t>(cmd.detect_color));
             //是否要reset的逻辑，攻击目标转换的逻辑
             handleControllerTaskCmd(cmd);
-            //速度和开火这些值的初始化
-            publishControllerAuxData(cmd);
-            //TF坐标变换和发布
-            publishGimbalTf(cmd);
+            publisher_->publish(packet);          
+            tf_publisher_->publish(packet);
+            /////////////////收包的处理没有弄好，发包的解耦处理的没有问题，如果多加字段就得在这里声明函数还有重新加处理逻辑
+            
 }
 
 void InfantryProtocol::receiveTopic(const std_msgs::msg::UInt8MultiArray::ConstSharedPtr msg)
@@ -63,19 +48,19 @@ void InfantryProtocol::receiveTopic(const std_msgs::msg::UInt8MultiArray::ConstS
 }
   void InfantryProtocol::syncDetectColorRequest(uint8_t color)
   {
-
+    if ( !has_desired_detect_color_.load() ||packet_detect_color != desired_detect_color_.load())
+              {
+                return;
+              }
               desired_detect_color_.store(color);
               has_desired_detect_color_.store(true);
               detect_color_param_version_.fetch_add(1);
               armor_detect_color_synced_.store(false);
               buff_detect_color_synced_.store(false);
               //判断上方的逻辑是否同步好了
-            if (
-              !armor_detect_color_synced_.load() ||
-              !buff_detect_color_synced_.load()) {
-                /////////////////////这里有一个我发现的严重问题，如果视觉挂了，那么就会一直发送修改变量的请求，一直轰炸服务器，具体怎么优化，我觉得要加一个重复次数的判断，如果短期内一直重复，那就是有问题的
+            
               setParam(rclcpp::Parameter("detect_color", static_cast<int>(color)));
-            }
+            
 
   }
   void InfantryProtocol::handleControllerTaskCmd(const ControllerCommand & cmd)
@@ -99,55 +84,6 @@ void InfantryProtocol::receiveTopic(const std_msgs::msg::UInt8MultiArray::ConstS
             else
               task.data = "aim";
             task_pub_->publish(task); //发布给视觉节点
-  }
-  void InfantryProtocol::publishControllerAuxData(const ControllerCommand & cmd)
-  {
-    std_msgs::msg::Float32 bullet_speed;
-            bullet_speed.data =cmd.bullet_speed;
-            bullet_speed_pub_->publish(bullet_speed);
-            std_msgs::msg::String record_controller;
-            record_controller.data = cmd.is_play ? "start" : "stop";
-            record_controller_pub_->publish(record_controller);
-            std_msgs::msg::Bool is_play;
-            is_play.data = cmd.is_play!=0;
-            is_play_pub_->publish(is_play);
-  }
-  void InfantryProtocol::publishGimbalTf(const ControllerCommand & cmd)
-  {
-  //后续就是TF坐标的发布了
-            geometry_msgs::msg::TransformStamped yaw_t;
-            timestamp_offset_ = this->get_parameter("timestamp_offset").as_double();//从yaml文件里面读取时间的延迟，就是从电控单片机发送消息到上位机的延迟
-            auto stamp = this->now() - rclcpp::Duration::from_seconds(timestamp_offset_);//ros里面的TIME对象只能减去TIME对象或者Duration对象，不能减去一个double，受制于语法，所以做了一个转换
-            const double yaw_to_pitch_distance =
-              this->get_parameter("yaw_to_pitch_distance").as_double();
-            
-            // odom -> yaw_link: yaw axis rotation
-            yaw_t.header.stamp = stamp;
-            yaw_t.header.frame_id = "odom";
-            yaw_t.child_frame_id = "yaw_link";
-            const double yaw = cmd.yaw;
-            const double roll = cmd.roll;
-            yaw_t.transform.translation.x = 0.0;
-            yaw_t.transform.translation.y = 0.0;
-            yaw_t.transform.translation.z = 0.0;  //x,y,z不做平移，这里的坐标变换只是在做角度旋转
-            tf2::Quaternion q_yaw; //四元数对象
-            q_yaw.setRPY(roll, 0.0, yaw); //利用内置函数把欧拉角转成四元数对象的四个分量
-            yaw_t.transform.rotation = tf2::toMsg(q_yaw); //yaw_t的数据结构里面包含transform，transform包含坐标变换和角度变换，这里只用换角度，tomsg做的是把tf的数据类型转化成ros的数据类型，本质上还是四元数对象
-
-
-            // yaw_link -> pitch_link: fixed axis offset + pitch axis rotation
-            geometry_msgs::msg::TransformStamped pitch_t;
-            pitch_t.header.stamp = stamp;
-            pitch_t.header.frame_id = "yaw_link";
-            pitch_t.child_frame_id = "pitch_link";
-            pitch_t.transform.translation.x = -yaw_to_pitch_distance;//这个正负就要看云台那里规定的x轴方向了，可以灵活设置
-            pitch_t.transform.translation.y = 0.0;
-            pitch_t.transform.translation.z = 0.0;
-            tf2::Quaternion q_pitch;
-            q_pitch.setRPY(0.0, cmd.pitch, 0.0);
-            pitch_t.transform.rotation = tf2::toMsg(q_pitch);
-            tf_broadcaster_->sendTransform(yaw_t);
-            tf_broadcaster_->sendTransform(pitch_t);
   }
    void InfantryProtocol::setParam(const rclcpp::Parameter & param)
   {
