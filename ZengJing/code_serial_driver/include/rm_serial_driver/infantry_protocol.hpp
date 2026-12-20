@@ -21,35 +21,18 @@ namespace rm_serial_driver
         public:
         InfantryProtocol(rclcpp::Node * node);
         ~InfantryProtocol() {};
-        //全是复制粘贴，纯体力活,把步兵协议相关的全抄进来
         void receiveTopic(const uint8_t * data, size_t len) override;
         std::vector<uint8_t> sendArmorData(const auto_aim_interfaces::msg::GimbalCmd::ConstSharedPtr msg)override;
         std::vector<uint8_t> sendBuffData(const auto_aim_interfaces::msg::GimbalCmd::ConstSharedPtr msg)override;
+        private:
         void onReceivePacket(const ControllerCommand & packet);
-        void handleControllerTaskCmd(const ControllerCommand & packet);
-        void syncDetectColorRequest(uint8_t color);
-        void setParam(const rclcpp::Parameter & param);
-        void resetTracker();
-        void changeTarget();
-        PacketCodec codec_;
-        bool is_open_fire_control=true;
-        bool if_calib = false;
         std::unique_ptr<ControllerPublisher> publisher_;
         std::unique_ptr<GimbalTfPublisher> tf_publisher_;
-        //剥离出来，单独在另一个文件里面去处理
-        rclcpp::Publisher<std_msgs::msg::String>::SharedPtr task_pub_;
-        using ResultFuturePtr = std::shared_future<std::vector<rcl_interfaces::msg::SetParametersResult>>;
-        rclcpp::AsyncParametersClient::SharedPtr armor_detector_param_client_;
-        rclcpp::AsyncParametersClient::SharedPtr buff_detector_param_client_;
-        std::atomic_bool has_desired_detect_color_=false;
-        std::atomic<uint8_t> desired_detect_color_=0;
-        std::atomic_size_t detect_color_param_version_=0;
-        std::atomic_bool armor_detect_color_synced_=false;
-        std::atomic_bool buff_detect_color_synced_=false;
-        ResultFuturePtr armor_set_param_future_;
-        ResultFuturePtr buff_set_param_future_;
-        rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr reset_tracker_client_;
-        rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr change_target_client_;
+        //颜色同步的处理逻辑抽出来放一个文件
+        std::unique_ptr<ColorSync> color_sync_;
+        //目标转换的抽离出来放一个文件
+        std::unique_ptr<ControllerTask> controller_task_;
+        bool is_open_fire_control_{true};
     };    
 }
 #endif 
